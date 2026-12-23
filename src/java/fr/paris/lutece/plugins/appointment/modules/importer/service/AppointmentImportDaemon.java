@@ -80,6 +80,9 @@ public final class AppointmentImportDaemon extends Daemon
         String strToken = UUID.randomUUID( ).toString( );
         LocalDateTime dtStaleBefore = LocalDateTime.now( ).minusMinutes( AppPropertiesService.getPropertyInt( PROPERTY_PROCESSING_TIMEOUT,
                 DEFAULT_PROCESSING_TIMEOUT ) );
+        int nTakenOver = 0;
+        int nProcessed = 0;
+        int nFilesClosed = 0;
         for ( AppointmentImportBatch batch : AppointmentImportHome.findBatchesByStatus( AppointmentImportStatus.PROCESSING ) )
         {
             if ( AppointmentImportHome.claimStaleBatch( batch.getIdImportBatch( ), dtStaleBefore, strToken ) )
@@ -87,6 +90,7 @@ public final class AppointmentImportDaemon extends Daemon
                 AppLogService.error( "Appointment import: batch={} was abandoned while processing, taking it over", batch.getIdImportBatch( ) );
                 interruptProcessingRows( batch );
                 process( batch );
+                nTakenOver++;
             }
         }
         for ( AppointmentImportBatch batch : AppointmentImportHome.findBatchesByStatus( AppointmentImportStatus.PENDING ) )
@@ -94,12 +98,16 @@ public final class AppointmentImportDaemon extends Daemon
             if ( AppointmentImportHome.claimPendingBatch( batch.getIdImportBatch( ), strToken ) )
             {
                 process( batch );
+                nProcessed++;
             }
         }
         for ( int nFileId : AppointmentImportHome.findFileIdsToClose( ) )
         {
             closeFile( nFileId );
+            nFilesClosed++;
         }
+        setLastRunLogs( "Appointment import: " + nProcessed + " batch(es) processed, " + nTakenOver + " abandoned batch(es) taken over, " + nFilesClosed
+                + " file(s) closed" );
     }
 
     /**

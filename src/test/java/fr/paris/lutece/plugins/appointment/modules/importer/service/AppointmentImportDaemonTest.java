@@ -269,9 +269,12 @@ public class AppointmentImportDaemonTest extends LuteceTestCase
         // Two instances closed the last batches of the file at the same time and both missed it
         AppointmentImportHome.updateFileStatus( file.getIdImportFile( ), AppointmentImportStatus.PENDING );
 
-        new AppointmentImportDaemon( ).run( );
+        AppointmentImportDaemon daemon = new AppointmentImportDaemon( );
+        daemon.run( );
 
         assertEquals( AppointmentImportStatus.COMPLETED, AppointmentImportHome.findFile( file.getIdImportFile( ) ).getStatus( ) );
+        // The run is reported in the daemon screen
+        assertEquals( "Appointment import: 0 batch(es) processed, 0 abandoned batch(es) taken over, 1 file(s) closed", daemon.getLastRunLogs( ) );
     }
 
     @Test
