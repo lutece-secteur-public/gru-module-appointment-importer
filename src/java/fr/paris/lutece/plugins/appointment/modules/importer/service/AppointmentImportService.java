@@ -55,7 +55,9 @@ import fr.paris.lutece.plugins.appointment.modules.importer.business.Appointment
 import fr.paris.lutece.plugins.appointment.modules.importer.business.AppointmentValidationError;
 import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.plugin.PluginService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.sql.TransactionManager;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -64,6 +66,7 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class AppointmentImportService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String MESSAGE_FIELD_LINE = "module.appointment.importer.line";
     private static final String ERROR_ROW_ALREADY_IMPORTED = "module.appointment.importer.error.row.alreadyImported";
     private static final String MESSAGE_ROW_REPLACED = "module.appointment.importer.message.rowReplaced";
@@ -136,7 +139,7 @@ public class AppointmentImportService
         Map<String, AppointmentImportRow> mapRowsByFingerprint = new LinkedHashMap<>( );
         // The duplicates of the file are not among the valid rows: each fingerprint is one row
         validation.getValidRows( ).forEach( row -> mapRowsByFingerprint.put( ImportRowFingerprint.of( row ), row ) );
-        AppLogService.debug( "Appointment import [{}]: {} rows, {} errors", strFileName, validation.getValidRows( ).size( ), listErrors.size( ) );
+        LOGGER.debug( "Appointment import on the form {}: {} rows, {} errors", nFormId, validation.getValidRows( ).size( ), listErrors.size( ) );
 
         try
         {
@@ -145,7 +148,7 @@ public class AppointmentImportService
         catch( RuntimeException e )
         {
             // Another file imported one of the lines, or retried a row it replaces, since they were checked: checked again, they are refused
-            AppLogService.info( "Appointment import [{}]: lines imported meanwhile, checking them again ({})", strFileName, e.getMessage( ) );
+            LOGGER.info( "Appointment import on the form {}: lines imported meanwhile, checking them again ({})", nFormId, RepeatedErrorLog.describe( e ) );
             return persist( nFormId, strFileName, strFileHash, strAdminAccessCode, listErrors, mapRowsBySlot, mapRowsByFingerprint, settings );
         }
     }

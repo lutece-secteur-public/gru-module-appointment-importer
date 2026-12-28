@@ -55,7 +55,8 @@ import fr.paris.lutece.plugins.appointment.service.SlotSafeService;
 import fr.paris.lutece.plugins.appointment.service.SlotService;
 import fr.paris.lutece.plugins.appointment.service.WeekDefinitionService;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import jakarta.enterprise.context.ApplicationScoped;
 
 /**
@@ -64,6 +65,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class AppointmentServiceImporter
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final DateTimeFormatter FORMAT_DT = DateTimeFormatter.ofPattern( "dd/MM/uuuu HH:mm" );
     private static final DateTimeFormatter FORMAT_DATE = DateTimeFormatter.ofPattern( "dd/MM/uuuu" );
     private static final DateTimeFormatter FORMAT_TIME = DateTimeFormatter.ofPattern( "HH:mm" );
@@ -133,7 +135,7 @@ public class AppointmentServiceImporter
             // failing after the commit must not put in error an appointment that exists, or a retry would create it twice
             if ( appointment.getIsSaved( ) && appointment.getIdAppointment( ) > 0 )
             {
-                AppLogService.error( "Appointment import: appointment {} created, but a listener failed", appointment.getIdAppointment( ), e );
+                LOGGER.error( "Appointment import: appointment {} created, but a listener failed", appointment.getIdAppointment( ), e );
                 return appointment.getIdAppointment( );
             }
             // SlotSafeService wraps every failure in a SlotFullException: only one caused by a SlotFullException is a slot problem

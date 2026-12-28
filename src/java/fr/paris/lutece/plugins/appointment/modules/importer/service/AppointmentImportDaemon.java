@@ -49,7 +49,9 @@ import fr.paris.lutece.plugins.appointment.modules.importer.business.Appointment
 import fr.paris.lutece.plugins.appointment.modules.importer.business.AppointmentImportStatus;
 import fr.paris.lutece.plugins.appointment.modules.importer.business.ImportColumns;
 import fr.paris.lutece.portal.service.daemon.Daemon;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import jakarta.enterprise.inject.spi.CDI;
 
@@ -67,6 +69,7 @@ import jakarta.enterprise.inject.spi.CDI;
  */
 public final class AppointmentImportDaemon extends Daemon
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String PROPERTY_PROCESSING_TIMEOUT = "appointment-importer.processing.timeoutMinutes";
     private static final int DEFAULT_PROCESSING_TIMEOUT = 30;
     private static final String MESSAGE_INTERRUPTED = "module.appointment.importer.error.import.interrupted";
@@ -87,7 +90,7 @@ public final class AppointmentImportDaemon extends Daemon
         {
             if ( AppointmentImportHome.claimStaleBatch( batch.getIdImportBatch( ), dtStaleBefore, strToken ) )
             {
-                AppLogService.error( "Appointment import: batch={} was abandoned while processing, taking it over", batch.getIdImportBatch( ) );
+                LOGGER.error( "Appointment import: batch={} was abandoned while processing, taking it over", batch.getIdImportBatch( ) );
                 interruptProcessingRows( batch );
                 process( batch );
                 nTakenOver++;
@@ -155,17 +158,33 @@ public final class AppointmentImportDaemon extends Daemon
         {
             String strMessage = StringUtils.defaultIfBlank( e.getMessage( ), e.getClass( ).getSimpleName( ) );
             failPendingRows( batch, AppointmentImportException.SAVE_FAILED, strMessage );
-            AppLogService.error( "Appointment import: batch={}; unexpected error; {}", batch.getIdImportBatch( ), strMessage, e );
+            LOGGER.error( "Appointment import: batch={}; unexpected error, its rows are in error: {}", batch.getIdImportBatch( ), RepeatedErrorLog.describe( e ) );
             closeBatch( batch, AppointmentImportStatus.COMPLETED_WITH_ERRORS );
             return;
         }
         AppointmentImportFile file = AppointmentImportHome.findFile( batch.getIdImportFile( ) );
         String strAdminAccessCode = file == null ? null : file.getAdminAccessCode( );
+        int nCreated = 0;
+        int nRefused = 0;
+        int nFailed = 0;
         for ( AppointmentImportAppointment row : AppointmentImportHome.findAppointmentsByBatch( batch.getIdImportBatch( ), AppointmentImportStatus.PENDING ) )
         {
-            processRow( batch, row, strAdminAccessCode, formEntries, listSlots );
+            String strCode = processRow( batch, row, strAdminAccessCode, formEntries, listSlots, nFailed > 0 );
+            if ( strCode == null )
+            {
+                nCreated++;
+            }
+            else if ( AppointmentImportException.SAVE_FAILED.equals( strCode ) )
+            {
+                nFailed++;
+            }
+            else
+            {
+                nRefused++;
+            }
             AppointmentImportHome.touchBatch( batch.getIdImportBatch( ) );
         }
+        LOGGER.info( "Appointment import: batch={}; {} row(s) created, {} refused, {} failed", batch.getIdImportBatch( ), nCreated, nRefused, nFailed );
         if ( !AppointmentImportHome.findAppointmentsByBatch( batch.getIdImportBatch( ), AppointmentImportStatus.PENDING ).isEmpty( ) )
         {
             // A row was retried while the batch was being processed: the next run takes the batch again
@@ -184,9 +203,11 @@ public final class AppointmentImportDaemon extends Daemon
      * @param strAdminAccessCode the administrator who uploaded the file
      * @param formEntries        the fields of the form
      * @param listSlots          the slots of the batch
+     * @param bFailureLogged     true if a failure of the save of another row of the batch is already in the logs
+     * @return the error code, null if the appointment is created
      */
-    private void processRow( AppointmentImportBatch batch, AppointmentImportAppointment row, String strAdminAccessCode,
-            AppointmentFormEntries formEntries, List<Slot> listSlots )
+    private String processRow( AppointmentImportBatch batch, AppointmentImportAppointment row, String strAdminAccessCode,
+            AppointmentFormEntries formEntries, List<Slot> listSlots, boolean bFailureLogged )
     {
         AppointmentImportHome.markAppointmentProcessing( row.getIdImportAppointment( ) );
         try
@@ -195,38 +216,64 @@ public final class AppointmentImportDaemon extends Daemon
             Map<String, String> mapFormFields = AppointmentImportJsonService.readMap( row.getFormFieldsJson( ) );
             int nAppointmentId = _importer.importAppointment( batch.getIdForm( ), strAdminAccessCode, mapGeneric, mapFormFields, formEntries, listSlots );
             AppointmentImportHome.markAppointmentCreated( row.getIdImportAppointment( ), nAppointmentId );
+            return null;
         }
         catch( AppointmentImportException e )
         {
             AppointmentImportHome.markAppointmentError( row.getIdImportAppointment( ), e.getCode( ), e.getMessage( ) );
-            logFailure( e, "batch=" + batch.getIdImportBatch( ) + "; line=" + row.getSourceLineNumber( ) );
+            logRowFailure( e, e.getCode( ), batch, row, bFailureLogged );
+            return e.getCode( );
         }
         catch( RuntimeException e )
         {
             String strMessage = StringUtils.defaultIfBlank( e.getMessage( ), e.getClass( ).getSimpleName( ) );
             AppointmentImportHome.markAppointmentError( row.getIdImportAppointment( ), AppointmentImportException.SAVE_FAILED, strMessage );
-            AppLogService.error( "Appointment import: batch={}; line={}; unexpected error; {}", batch.getIdImportBatch( ), row.getSourceLineNumber( ),
-                    strMessage, e );
+            logRowFailure( e, AppointmentImportException.SAVE_FAILED, batch, row, bFailureLogged );
+            return AppointmentImportException.SAVE_FAILED;
         }
     }
 
     /**
-     * Logs why a batch or a row could not be created. A slot closed, full, missing or not aligned, or a form deactivated, is an outcome of the import,
-     * kept in the row and in the reports: it is logged as an information, so that an import on a closed day does not fill the error log with one stack
-     * trace per row. A failure of the save itself is an error, logged with its cause.
+     * Logs why a batch could not be created. A slot closed, full, missing or not aligned, or a form deactivated, is an outcome of the import, kept in the
+     * rows and in the reports: it is logged as an information. A failure of the save itself is an error, written without its message, which may
+     * quote a value of the file.
      *
      * @param e          the failure
-     * @param strContext the batch, and the line if any
+     * @param strContext the batch
      */
     private static void logFailure( AppointmentImportException e, String strContext )
     {
         if ( AppointmentImportException.SAVE_FAILED.equals( e.getCode( ) ) )
         {
-            AppLogService.error( "Appointment import: {}; code={}; {}", strContext, e.getCode( ), e.getMessage( ), e );
+            LOGGER.error( "Appointment import: {}; code={}; {}", strContext, e.getCode( ), RepeatedErrorLog.describe( e ) );
         }
         else
         {
-            AppLogService.info( "Appointment import: {}; code={}; {}", strContext, e.getCode( ), e.getMessage( ) );
+            LOGGER.info( "Appointment import: {}; code={}; {}", strContext, e.getCode( ), e.getMessage( ) );
+        }
+    }
+
+    /**
+     * Logs why a row could not be created. The outcome is kept in the row and in the reports, and the summary of the batch counts it: only the first
+     * failure of the save of a batch is an error. It is written without the message of the exception, which may quote a value of the row.
+     *
+     * @param e              the failure
+     * @param strCode        the error code
+     * @param batch          the batch of the row
+     * @param row            the row
+     * @param bFailureLogged true if a failure of the save of another row of the batch is already in the logs
+     */
+    private static void logRowFailure( RuntimeException e, String strCode, AppointmentImportBatch batch, AppointmentImportAppointment row,
+            boolean bFailureLogged )
+    {
+        if ( AppointmentImportException.SAVE_FAILED.equals( strCode ) && !bFailureLogged )
+        {
+            LOGGER.error( "Appointment import: batch={}; line={}; code={}; {}; the other failures of the batch are only counted", batch.getIdImportBatch( ),
+                    row.getSourceLineNumber( ), strCode, RepeatedErrorLog.describe( e ) );
+        }
+        else
+        {
+            LOGGER.debug( "Appointment import: batch={}; line={}; code={}", batch.getIdImportBatch( ), row.getSourceLineNumber( ), strCode );
         }
     }
 

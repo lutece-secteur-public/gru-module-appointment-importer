@@ -40,7 +40,8 @@ import java.util.List;
 import fr.paris.lutece.plugins.appointment.modules.importer.business.AppointmentImportBatch;
 import fr.paris.lutece.plugins.appointment.modules.importer.business.AppointmentImportHome;
 import fr.paris.lutece.portal.service.daemon.Daemon;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 
 /**
@@ -52,6 +53,7 @@ import fr.paris.lutece.portal.service.util.AppPropertiesService;
  */
 public final class AppointmentImportPurgeDaemon extends Daemon
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String PROPERTY_RETENTION_DAYS = "appointment-importer.purge.retentionDays";
     private static final int DEFAULT_RETENTION_DAYS = 90;
 
@@ -114,7 +116,7 @@ public final class AppointmentImportPurgeDaemon extends Daemon
         }
         catch( RuntimeException e )
         {
-            AppLogService.error( "Appointment import purge: error purging batch {}", nBatchId, e );
+            LOGGER.error( "Appointment import purge: error purging batch {}", nBatchId, e );
             return false;
         }
     }

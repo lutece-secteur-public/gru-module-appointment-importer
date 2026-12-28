@@ -53,7 +53,9 @@ import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
 
 import fr.paris.lutece.plugins.appointment.modules.importer.business.AppointmentExcelValidationResult;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import jakarta.enterprise.context.ApplicationScoped;
 
 /**
@@ -62,6 +64,7 @@ import jakarta.enterprise.context.ApplicationScoped;
 @ApplicationScoped
 public class AppointmentExcelReader
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /**
      * Reads and validates a workbook.
      *
@@ -93,7 +96,7 @@ public class AppointmentExcelReader
         }
         catch( IOException | OpenXML4JException | SAXException | ParserConfigurationException | UnsupportedFileFormatException | POIXMLException e )
         {
-            AppLogService.debug( "Appointment import: unreadable workbook - {}", e.getMessage( ) );
+            LOGGER.debug( "Appointment import: unreadable workbook ({})", RepeatedErrorLog.describe( e ) );
 
             return sheetReader.unreadable( );
         }
