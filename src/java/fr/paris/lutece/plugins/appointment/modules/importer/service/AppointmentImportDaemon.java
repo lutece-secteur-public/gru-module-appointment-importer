@@ -273,7 +273,8 @@ public final class AppointmentImportDaemon extends Daemon
         }
         else
         {
-            LOGGER.debug( "Appointment import: batch={}; line={}; code={}", batch.getIdImportBatch( ), row.getSourceLineNumber( ), strCode );
+            LOGGER.debug( "Appointment import: batch={}; line={}; code={}; {}", batch.getIdImportBatch( ), row.getSourceLineNumber( ), strCode,
+                    RepeatedErrorLog.describe( e ) );
         }
     }
 
