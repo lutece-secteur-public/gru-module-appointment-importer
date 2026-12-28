@@ -42,6 +42,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import fr.paris.lutece.api.user.User;
 import fr.paris.lutece.plugins.appointment.business.form.Form;
@@ -64,7 +66,6 @@ import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
 import fr.paris.lutece.portal.service.upload.MultipartItem;
-import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.workgroup.AdminWorkgroupService;
 import fr.paris.lutece.portal.util.mvc.admin.MVCAdminJspBean;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
@@ -89,6 +90,7 @@ import jakarta.servlet.http.HttpServletRequest;
         securityTokenEnabled = true )
 public class AppointmentImportJspBean extends MVCAdminJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final long serialVersionUID = 1L;
 
     // Views
@@ -421,7 +423,7 @@ public class AppointmentImportJspBean extends MVCAdminJspBean
         }
         catch( RuntimeException e )
         {
-            AppLogService.error( "Appointment import: unable to register workbook", e );
+            LOGGER.error( "Appointment import: unable to register workbook", e );
             String strDetail = StringUtils.defaultIfBlank( e.getMessage( ), e.getClass( ).getSimpleName( ) );
             _validationErrors.add( AppointmentValidationError.workbook( message( KEY_WORKBOOK ),
                     I18nService.getLocalizedString( KEY_ERROR_FILE_UNEXPECTED, new Object [ ] { strDetail }, getLocale( ) ) ) );
@@ -833,7 +835,7 @@ public class AppointmentImportJspBean extends MVCAdminJspBean
         }
         catch( NumberFormatException e )
         {
-            AppLogService.debug( "Appointment import: invalid file id {}", request.getParameter( PARAMETER_FILE_ID ) );
+            LOGGER.debug( "Appointment import: the file id of the request is not a number" );
         }
         return null;
     }
