@@ -61,6 +61,7 @@ import fr.paris.lutece.plugins.appointment.modules.importer.service.AppointmentI
 import fr.paris.lutece.plugins.appointment.modules.importer.service.AppointmentImportService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
 import fr.paris.lutece.plugins.appointment.service.FormService;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
@@ -423,10 +424,10 @@ public class AppointmentImportJspBean extends MVCAdminJspBean
         }
         catch( RuntimeException e )
         {
-            LOGGER.error( "Appointment import: unable to register workbook", e );
-            String strDetail = StringUtils.defaultIfBlank( e.getMessage( ), e.getClass( ).getSimpleName( ) );
+            // a database error may quote a value of the file: neither the log nor the screen gives its message
+            LOGGER.error( "Appointment import on the form {}: unable to register the workbook", nFormId, RepeatedErrorLog.withoutMessages( e ) );
             _validationErrors.add( AppointmentValidationError.workbook( message( KEY_WORKBOOK ),
-                    I18nService.getLocalizedString( KEY_ERROR_FILE_UNEXPECTED, new Object [ ] { strDetail }, getLocale( ) ) ) );
+                    I18nService.getLocalizedString( KEY_ERROR_FILE_UNEXPECTED, new Object [ ] { String.valueOf( nFormId ) }, getLocale( ) ) ) );
             return getManageAppointmentImport( request );
         }
         addInfo( KEY_INFO_IMPORT_QUEUED, getLocale( ) );
