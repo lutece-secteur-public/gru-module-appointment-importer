@@ -90,8 +90,8 @@ public final class AppointmentImportDaemon extends Daemon
         {
             if ( AppointmentImportHome.claimStaleBatch( batch.getIdImportBatch( ), dtStaleBefore, strToken ) )
             {
-                LOGGER.error( "Appointment import: batch={} was abandoned while processing, taking it over", batch.getIdImportBatch( ) );
-                interruptProcessingRows( batch );
+                LOGGER.error( "Appointment import: batch={} was abandoned while processing, taking it over; {} row(s) to check by hand", batch.getIdImportBatch( ),
+                        interruptProcessingRows( batch ) );
                 process( batch );
                 nTakenOver++;
             }
@@ -118,15 +118,19 @@ public final class AppointmentImportDaemon extends Daemon
      * rather than created twice.
      *
      * @param batch the abandoned batch
+     * @return the number of rows to check
      */
-    private void interruptProcessingRows( AppointmentImportBatch batch )
+    private int interruptProcessingRows( AppointmentImportBatch batch )
     {
+        int nRows = 0;
         for ( AppointmentImportAppointment row : AppointmentImportHome.findAppointmentsByBatch( batch.getIdImportBatch( ),
                 AppointmentImportStatus.PROCESSING ) )
         {
             AppointmentImportException e = new AppointmentImportException( AppointmentImportException.INTERRUPTED, MESSAGE_INTERRUPTED );
             AppointmentImportHome.markAppointmentError( row.getIdImportAppointment( ), e.getCode( ), e.getMessage( ) );
+            nRows++;
         }
+        return nRows;
     }
 
     /**
